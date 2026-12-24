@@ -1,0 +1,46 @@
+# Publishes the tested page, which NScript-rs/NScript-rs keeps on its branch `web-build`,
+# as https://nscript-rs.github.io/web/. Looks for a new one every hour.
+name: Publish
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency: pages
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: NScript-rs/NScript-rs
+          ref: web-build
+          path: page
+          persist-credentials: false
+      - id: compare
+        run: |
+          new=$(cat page/commit.txt)
+          old=$(curl -fsSL "https://nscript-rs.github.io/web/commit.txt?$GITHUB_RUN_ID" || true)
+          echo "Published: ${old:-nothing}. Newest: $new."
+          if [ "$new" != "$old" ] || [ "$GITHUB_EVENT_NAME" != schedule ]; then
+            echo "publish=yes" >>"$GITHUB_OUTPUT"
+          fi
+      - if: steps.compare.outputs.publish
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: page
+      - if: steps.compare.outputs.publish
+        id: deploy
+        uses: actions/deploy-pages@v4
